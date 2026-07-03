@@ -19,6 +19,9 @@ import me.matsumo.onenavi.core.model.CongestionSegment
 import me.matsumo.onenavi.core.model.CongestionSegmentSource
 import me.matsumo.onenavi.core.model.CongestionSeverity
 import me.matsumo.onenavi.core.model.CongestionTrend
+import me.matsumo.onenavi.core.model.RoadClass
+import me.matsumo.onenavi.core.model.RoadClassSegment
+import me.matsumo.onenavi.core.model.RoadSegmentDistance
 import me.matsumo.onenavi.core.model.RouteDetail
 import me.matsumo.onenavi.core.model.RouteIncidentMarker
 import me.matsumo.onenavi.core.model.RouteIncidentMarkerCategory
@@ -79,6 +82,12 @@ internal class RouteGuidanceMapper {
         val congestionSegments = congestionSegments
             .map { segment -> segment.toModel(cumulativeMetres) }
             .toImmutableList()
+        val roadClassSegments = roadClassSegments
+            .mapNotNull { segment -> segment.toRoadClassSegmentOrNull(cumulativeMetres) }
+            .toImmutableList()
+        val roadSegments = roadSegments
+            .mapNotNull { segment -> segment.toRoadSegmentDistanceOrNull() }
+            .toImmutableList()
         val routeIncidents = routeIncidents
             .map { incident -> incident.toModel(routeGeometry, cumulativeMetres) }
             .toImmutableList()
@@ -94,10 +103,12 @@ internal class RouteGuidanceMapper {
             distanceMeters = summary.lengthMetres.toDouble(),
             durationSeconds = summary.durationSeconds.toDouble(),
             steps = emptyList<RouteStepInfo>().toImmutableList(),
+            roadClassSegments = roadClassSegments,
             congestionSegments = congestionSegments,
             priority = routePriority,
             tollFee = tollYen,
             tollDetails = tollSegmentFees,
+            roadSegments = roadSegments,
             routeIncidents = routeIncidents,
         )
         val routeItem = RouteItem(
@@ -155,6 +166,79 @@ internal class RouteGuidanceMapper {
         )
     }
 
+    private fun RouteRoadSegmentDto.toRoadSegmentDistanceOrNull(): RoadSegmentDistance? {
+        val roadName = displayRoadNameOrNull() ?: return null
+        val distanceMetres = (endMeasureMetres - startMeasureMetres)
+            .roundToInt()
+            .coerceAtLeast(0)
+
+        if (distanceMetres <= 0) return null
+
+        return RoadSegmentDistance(
+            roadName = roadName,
+            distanceMeters = distanceMetres,
+        )
+    }
+
+    private fun RouteRoadSegmentDto.displayRoadNameOrNull(): String? {
+        val trimmedRoadName = roadName?.trim()?.ifEmpty { null }
+        val trimmedRouteNumber = routeNumber?.trim()?.ifEmpty { null }
+
+        return trimmedRoadName ?: trimmedRouteNumber
+    }
+
+    private fun RouteRoadClassSegmentDto.toRoadClassSegmentOrNull(cumulativeMetres: DoubleArray): RoadClassSegment? {
+        val mappedRoadClass = roadClass.toModelOrNull() ?: return null
+        val indexRange = toGeometrySegmentIndexRangeOrNull(cumulativeMetres) ?: return null
+
+        return RoadClassSegment(
+            startPointIndex = indexRange.first,
+            endPointIndex = indexRange.second,
+            roadClass = mappedRoadClass,
+        )
+    }
+
+    private fun RouteRoadClassSegmentDto.toGeometrySegmentIndexRangeOrNull(cumulativeMetres: DoubleArray): Pair<Int, Int>? {
+        if (cumulativeMetres.size < 2) return null
+
+        val totalMetres = cumulativeMetres.last()
+        val hasFiniteMeasures = startMeasureMetres.isFinite() && endMeasureMetres.isFinite()
+
+        if (!hasFiniteMeasures || totalMetres <= 0.0) return null
+
+        val clampedStartMeasureMetres = startMeasureMetres.coerceIn(0.0, totalMetres)
+        val clampedEndMeasureMetres = endMeasureMetres.coerceIn(0.0, totalMetres)
+
+        if (clampedEndMeasureMetres <= clampedStartMeasureMetres) return null
+
+        val startPointIndex = cumulativeMetres.firstOverlappingSegmentIndex(clampedStartMeasureMetres) ?: return null
+        val endPointIndex = cumulativeMetres.lastOverlappingSegmentIndex(clampedEndMeasureMetres)
+            ?.plus(1)
+            ?: return null
+
+        if (endPointIndex <= startPointIndex) return null
+
+        return startPointIndex to endPointIndex
+    }
+
+    private fun DoubleArray.firstOverlappingSegmentIndex(startMeasureMetres: Double): Int? {
+        for (segmentIndex in 0 until lastIndex) {
+            val segmentEndMeasureMetres = this[segmentIndex + 1]
+            if (segmentEndMeasureMetres > startMeasureMetres) return segmentIndex
+        }
+
+        return null
+    }
+
+    private fun DoubleArray.lastOverlappingSegmentIndex(endMeasureMetres: Double): Int? {
+        for (segmentIndex in lastIndex - 1 downTo 0) {
+            val segmentStartMeasureMetres = this[segmentIndex]
+            if (segmentStartMeasureMetres < endMeasureMetres) return segmentIndex
+        }
+
+        return null
+    }
+
     private fun RouteSpeedLimitSegmentDto.toSpeedLimitSegment(): SpeedLimitSegment {
         val startDistanceMetres = startMeasureMetres
             .roundToInt()
@@ -185,7 +269,7 @@ internal class RouteGuidanceMapper {
             startDistanceMeters = startDistanceMetres,
             endDistanceMeters = endDistanceMetres,
             congestionDistanceMeters = endDistanceMetres - startDistanceMetres,
-            transitMinutes = null,
+            transitMinutes = transitDurationSeconds.toTransitMinutesOrNull(),
             trend = CongestionTrend.UNKNOWN,
             isIntermittent = false,
             headPointName = displayText?.ifBlank { null },
@@ -396,6 +480,20 @@ internal class RouteGuidanceMapper {
             RouteCongestionLevelDto.UNKNOWN -> CongestionSeverity.UNKNOWN
         }
 
+    private fun RouteRoadClassDto.toModelOrNull(): RoadClass? =
+        when (this) {
+            RouteRoadClassDto.HIGHWAY -> RoadClass.HIGHWAY
+            RouteRoadClassDto.ORDINARY -> RoadClass.ORDINARY
+            RouteRoadClassDto.UNKNOWN -> null
+        }
+
+    private fun Int?.toTransitMinutesOrNull(): Int? {
+        val seconds = this ?: return null
+        if (seconds < 0) return null
+
+        return (seconds + SECONDS_PER_MINUTE / 2) / SECONDS_PER_MINUTE
+    }
+
     private fun String.toCongestionSource(): CongestionSegmentSource {
         val hasServerSource = isNotBlank()
 
@@ -501,6 +599,9 @@ internal class RouteGuidanceMapper {
 
         /** 有料道路名が取れない toll detail の fallback 名。 */
         const val TOLL_DETAIL_FALLBACK_ROAD_NAME: String = "通行料金"
+
+        /** 秒を分へ丸めるための係数。 */
+        const val SECONDS_PER_MINUTE: Int = 60
 
         /** 地球半径 (m)。 */
         const val EARTH_RADIUS_METRES: Double = 6_371_000.0

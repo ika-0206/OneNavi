@@ -4,6 +4,7 @@ import me.matsumo.drive.supporter.api.guidance.domain.GuidanceCategory
 import me.matsumo.drive.supporter.api.route.domain.CarPriority
 import me.matsumo.onenavi.core.model.CongestionSegmentSource
 import me.matsumo.onenavi.core.model.CongestionSeverity
+import me.matsumo.onenavi.core.model.RoadClass
 import me.matsumo.onenavi.core.model.RouteIncidentMarkerCategory
 import me.matsumo.onenavi.core.model.RoutePriority
 import kotlin.test.Test
@@ -61,6 +62,7 @@ class RouteGuidanceMapperTest {
         assertEquals(1, congestionSegment.endPolylinePointIndex)
         assertEquals(0.0, congestionSegment.startDistanceMeters)
         assertEquals(1_000.0, congestionSegment.endDistanceMeters)
+        assertEquals(2, congestionSegment.transitMinutes)
         assertEquals("混雑", congestionSegment.headPointName)
         assertEquals(CongestionSegmentSource.ROUTE_LINK, congestionSegment.source)
         assertEquals(routeDetail.congestionSegments, routeItem.congestionSegments)
@@ -76,6 +78,75 @@ class RouteGuidanceMapperTest {
         assertEquals(10, speedLimitSegment.startDistanceFromRouteStartMetres)
         assertEquals(1_010, speedLimitSegment.endDistanceFromRouteStartMetres)
         assertEquals(60, speedLimitSegment.limitKmh)
+    }
+
+    @Test
+    fun `road enrichment は既存 RouteDetail model の安全な受け口だけへ詰め替える`() {
+        val mapping = RouteGuidanceMapper().map(
+            response = routePlanResponse(),
+            origin = ORIGIN,
+            destination = DESTINATION,
+            intermediateWaypoints = emptyList(),
+        ).single()
+
+        val routeDetail = mapping.routeResult.detail
+        val roadSegment = routeDetail.roadSegments.single()
+        val roadClassSegment = routeDetail.roadClassSegments.single()
+
+        assertEquals("テスト道路", roadSegment.roadName)
+        assertEquals(1_000, roadSegment.distanceMeters)
+        assertEquals(0, roadClassSegment.startPointIndex)
+        assertEquals(1, roadClassSegment.endPointIndex)
+        assertEquals(RoadClass.HIGHWAY, roadClassSegment.roadClass)
+        assertNull(roadClassSegment.entryInterchangeName)
+        assertNull(roadClassSegment.exitInterchangeName)
+        assertTrue(mapping.payload.routeGuidance.intersections.isEmpty())
+    }
+
+    @Test
+    fun `短い roadClassSegment は非ゼロ区間なら geometry index 丸めで zero width にしない`() {
+        val shortRoadClassSegment = RouteRoadClassSegmentDto(
+            id = "road-class-short",
+            startMeasureMetres = 10.0,
+            endMeasureMetres = 20.0,
+            roadClass = RouteRoadClassDto.HIGHWAY,
+            hasToll = true,
+            source = "SERVER_ROUTE",
+        )
+        val mapping = RouteGuidanceMapper().map(
+            response = routePlanResponse(
+                candidate = routeCandidate().copy(
+                    roadClassSegments = listOf(shortRoadClassSegment),
+                ),
+            ),
+            origin = ORIGIN,
+            destination = DESTINATION,
+            intermediateWaypoints = emptyList(),
+        ).single()
+
+        val roadClassSegment = mapping.routeResult.detail.roadClassSegments.single()
+
+        assertEquals(0, roadClassSegment.startPointIndex)
+        assertEquals(1, roadClassSegment.endPointIndex)
+        assertEquals(RoadClass.HIGHWAY, roadClassSegment.roadClass)
+    }
+
+    @Test
+    fun `transitDurationSeconds 欠損時は transitMinutes を null のまま扱う`() {
+        val mapping = RouteGuidanceMapper().map(
+            response = routePlanResponse(
+                candidate = routeCandidate(
+                    congestionTransitDurationSeconds = null,
+                ),
+            ),
+            origin = ORIGIN,
+            destination = DESTINATION,
+            intermediateWaypoints = emptyList(),
+        ).single()
+
+        val congestionSegment = mapping.routeResult.detail.congestionSegments.single()
+
+        assertNull(congestionSegment.transitMinutes)
     }
 
     @Test
@@ -136,12 +207,16 @@ class RouteGuidanceMapperTest {
         assertTrue(mapping.payload.sapaDetailsByName.isEmpty())
     }
 
-    private fun routePlanResponse(): RoutePlanResponseDto =
+    private fun routePlanResponse(
+        candidate: RouteCandidateDto = routeCandidate(),
+    ): RoutePlanResponseDto =
         RoutePlanResponseDto(
-            candidates = listOf(routeCandidate()),
+            candidates = listOf(candidate),
         )
 
-    private fun routeCandidate(): RouteCandidateDto =
+    private fun routeCandidate(
+        congestionTransitDurationSeconds: Int? = 90,
+    ): RouteCandidateDto =
         RouteCandidateDto(
             routePackageId = ROUTE_PACKAGE_ID,
             priority = RoutePriorityDto.AVOID_CONGESTION,
@@ -170,6 +245,60 @@ class RouteGuidanceMapperTest {
                     ),
                 ),
             ),
+            roadSegments = listOf(
+                RouteRoadSegmentDto(
+                    id = "road-1",
+                    startMeasureMetres = 0.0,
+                    endMeasureMetres = 1_000.0,
+                    roadName = "テスト道路",
+                    routeNumber = "T1",
+                    source = "SERVER_ROUTE",
+                ),
+            ),
+            roadClassSegments = listOf(
+                RouteRoadClassSegmentDto(
+                    id = "road-class-1",
+                    startMeasureMetres = 0.0,
+                    endMeasureMetres = 1_000.0,
+                    roadClass = RouteRoadClassDto.HIGHWAY,
+                    hasToll = true,
+                    boundaryNames = listOf("テスト IC"),
+                    source = "SERVER_ROUTE",
+                ),
+            ),
+            lanes = listOf(
+                RouteLaneGuidanceDto(
+                    id = "lane-1",
+                    routeMeasureMetres = 480.0,
+                    lanes = listOf(
+                        RouteLaneDto(
+                            indications = listOf("straight"),
+                            valid = true,
+                            active = true,
+                            validIndication = "straight",
+                        ),
+                    ),
+                    source = "SERVER_ROUTE",
+                ),
+            ),
+            destinations = listOf(
+                RouteDestinationDto(
+                    id = "destination-1",
+                    startMeasureMetres = 400.0,
+                    endMeasureMetres = 600.0,
+                    text = "テスト方面",
+                    source = "SERVER_ROUTE",
+                ),
+            ),
+            exits = listOf(
+                RouteExitDto(
+                    id = "exit-1",
+                    startMeasureMetres = 400.0,
+                    endMeasureMetres = 600.0,
+                    text = "1",
+                    source = "SERVER_ROUTE",
+                ),
+            ),
             speedLimitSegments = listOf(
                 RouteSpeedLimitSegmentDto(
                     id = "speed-limit-1",
@@ -186,6 +315,7 @@ class RouteGuidanceMapperTest {
                     endMeasureMetres = 1_000.0,
                     level = RouteCongestionLevelDto.CROWDED,
                     source = "SERVER_ROUTE_PROVIDER",
+                    transitDurationSeconds = congestionTransitDurationSeconds,
                     displayText = "混雑",
                 ),
             ),

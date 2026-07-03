@@ -52,6 +52,11 @@ internal data class RouteCandidateDto(
     val summary: RouteSummaryDto,
     val tollFee: RouteTollFeeDto? = null,
     val tollDetails: List<RouteTollDetailDto>? = emptyList(),
+    val roadSegments: List<RouteRoadSegmentDto> = emptyList(),
+    val roadClassSegments: List<RouteRoadClassSegmentDto> = emptyList(),
+    val lanes: List<RouteLaneGuidanceDto> = emptyList(),
+    val destinations: List<RouteDestinationDto> = emptyList(),
+    val exits: List<RouteExitDto> = emptyList(),
     val speedLimitSegments: List<RouteSpeedLimitSegmentDto> = emptyList(),
     val congestionSegments: List<RouteCongestionSegmentDto> = emptyList(),
     val routeIncidents: List<RouteIncidentDto> = emptyList(),
@@ -98,6 +103,79 @@ internal data class RouteTollPriceDto(
 )
 
 /**
+ * route 上の道路名区間 DTO。
+ */
+@Serializable
+internal data class RouteRoadSegmentDto(
+    val id: String,
+    val startMeasureMetres: Double,
+    val endMeasureMetres: Double,
+    val roadName: String? = null,
+    val routeNumber: String? = null,
+    val source: String,
+)
+
+/**
+ * route 上の道路種別区間 DTO。
+ */
+@Serializable
+internal data class RouteRoadClassSegmentDto(
+    val id: String,
+    val startMeasureMetres: Double,
+    val endMeasureMetres: Double,
+    val roadClass: RouteRoadClassDto = RouteRoadClassDto.UNKNOWN,
+    val hasToll: Boolean = false,
+    val boundaryNames: List<String> = emptyList(),
+    val source: String,
+)
+
+/**
+ * route 上の車線案内 DTO。
+ */
+@Serializable
+internal data class RouteLaneGuidanceDto(
+    val id: String,
+    val routeMeasureMetres: Double,
+    val lanes: List<RouteLaneDto> = emptyList(),
+    val source: String,
+)
+
+/**
+ * 車線 1 本分の DTO。
+ */
+@Serializable
+internal data class RouteLaneDto(
+    val indications: List<String> = emptyList(),
+    val valid: Boolean? = null,
+    val active: Boolean? = null,
+    val validIndication: String? = null,
+)
+
+/**
+ * route 上の方面案内区間 DTO。
+ */
+@Serializable
+internal data class RouteDestinationDto(
+    val id: String,
+    val startMeasureMetres: Double,
+    val endMeasureMetres: Double,
+    val text: String,
+    val source: String,
+)
+
+/**
+ * route 上の出口案内区間 DTO。
+ */
+@Serializable
+internal data class RouteExitDto(
+    val id: String,
+    val startMeasureMetres: Double,
+    val endMeasureMetres: Double,
+    val text: String,
+    val source: String,
+)
+
+/**
  * route 上の制限速度区間 DTO。
  */
 @Serializable
@@ -122,6 +200,7 @@ internal data class RouteCongestionSegmentDto(
     val trafficSpeedKmh: Int? = null,
     val baseSpeedKmh: Int? = null,
     val speedRatio: Double? = null,
+    val transitDurationSeconds: Int? = null,
     val displayText: String? = null,
 )
 
@@ -291,6 +370,21 @@ internal enum class RouteManeuverTypeDto {
 }
 
 /**
+ * wire 上の道路種別。
+ */
+@Serializable(with = RouteRoadClassDtoSerializer::class)
+internal enum class RouteRoadClassDto {
+    /** 高速道路・有料道路として扱える区間。 */
+    HIGHWAY,
+
+    /** 一般道として扱える区間。 */
+    ORDINARY,
+
+    /** アプリがまだ知らない道路種別。 */
+    UNKNOWN,
+}
+
+/**
  * route 上の渋滞レベル。
  */
 @Serializable(with = RouteCongestionLevelDtoSerializer::class)
@@ -424,6 +518,15 @@ internal object RouteManeuverTypeDtoSerializer : UnknownSafeEnumSerializer<Route
     serialName = "RouteManeuverTypeDto",
     values = RouteManeuverTypeDto.entries.toTypedArray(),
     unknownValue = RouteManeuverTypeDto.UNKNOWN,
+)
+
+/**
+ * [RouteRoadClassDto] の未知値を [RouteRoadClassDto.UNKNOWN] に丸める serializer。
+ */
+internal object RouteRoadClassDtoSerializer : UnknownSafeEnumSerializer<RouteRoadClassDto>(
+    serialName = "RouteRoadClassDto",
+    values = RouteRoadClassDto.entries.toTypedArray(),
+    unknownValue = RouteRoadClassDto.UNKNOWN,
 )
 
 /**
