@@ -32,6 +32,9 @@ enum class DeveloperFeature {
     /** Android Auto host から取得した車両ハードウェア値の診断一覧を表示する。 */
     CAR_HARDWARE_DIAGNOSTICS,
 
-    /** 経路探索を OneNavi backend (HERE + JARTIC) の server route source から取得する。 */
+    /** 経路探索を OneNavi backend の server route source から取得する。 */
     USE_SERVER_ROUTE_SOURCE,
+
+    /** 経路探索の入力と結果を JSON として cacheDir 配下に保存する。 */
+    ROUTE_SEARCH_JSON_CACHE,
 }

@@ -46,6 +46,8 @@ import me.matsumo.onenavi.core.resource.setting_developer_options_map_diagnostic
 import me.matsumo.onenavi.core.resource.setting_developer_options_map_diagnostics_description
 import me.matsumo.onenavi.core.resource.setting_developer_options_master
 import me.matsumo.onenavi.core.resource.setting_developer_options_master_description
+import me.matsumo.onenavi.core.resource.setting_developer_options_route_search_json_cache
+import me.matsumo.onenavi.core.resource.setting_developer_options_route_search_json_cache_description
 import me.matsumo.onenavi.core.resource.setting_developer_options_section_access
 import me.matsumo.onenavi.core.resource.setting_developer_options_section_android_auto
 import me.matsumo.onenavi.core.resource.setting_developer_options_section_location
@@ -169,6 +171,7 @@ private val DeveloperFeature.sectionTitle: StringResource
         DeveloperFeature.TTS_SCHEDULE_DEBUG_CARD -> Res.string.setting_developer_options_section_android_auto
         DeveloperFeature.CAR_HARDWARE_DIAGNOSTICS -> Res.string.setting_developer_options_section_android_auto
         DeveloperFeature.USE_SERVER_ROUTE_SOURCE -> Res.string.setting_developer_options_section_routing
+        DeveloperFeature.ROUTE_SEARCH_JSON_CACHE -> Res.string.setting_developer_options_section_routing
     }
 
 private val DeveloperFeature.title: StringResource
@@ -182,6 +185,7 @@ private val DeveloperFeature.title: StringResource
         DeveloperFeature.TTS_SCHEDULE_DEBUG_CARD -> Res.string.setting_developer_options_tts_schedule_debug_card
         DeveloperFeature.CAR_HARDWARE_DIAGNOSTICS -> Res.string.setting_developer_options_car_hardware_diagnostics
         DeveloperFeature.USE_SERVER_ROUTE_SOURCE -> Res.string.setting_developer_options_use_server_route_source
+        DeveloperFeature.ROUTE_SEARCH_JSON_CACHE -> Res.string.setting_developer_options_route_search_json_cache
     }
 
 private val DeveloperFeature.description: StringResource
@@ -195,6 +199,7 @@ private val DeveloperFeature.description: StringResource
         DeveloperFeature.TTS_SCHEDULE_DEBUG_CARD -> Res.string.setting_developer_options_tts_schedule_debug_card_description
         DeveloperFeature.CAR_HARDWARE_DIAGNOSTICS -> Res.string.setting_developer_options_car_hardware_diagnostics_description
         DeveloperFeature.USE_SERVER_ROUTE_SOURCE -> Res.string.setting_developer_options_use_server_route_source_description
+        DeveloperFeature.ROUTE_SEARCH_JSON_CACHE -> Res.string.setting_developer_options_route_search_json_cache_description
     }
 
 private fun LazyListScope.carHardwareDiagnosticsItems(snapshot: CarHardwareDiagnosticsSnapshot, hasDetectedClusterSession: Boolean) {

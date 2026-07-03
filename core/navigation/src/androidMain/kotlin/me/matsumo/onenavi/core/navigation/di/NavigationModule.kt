@@ -5,6 +5,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.serialization.json.Json
 import me.matsumo.drive.supporter.api.core.model.LogLevel
 import me.matsumo.onenavi.core.datasource.AppSettingDataSource
@@ -21,6 +22,8 @@ import me.matsumo.onenavi.core.navigation.extnav.ExtNavRouteDataSource
 import me.matsumo.onenavi.core.navigation.extnav.ExtNavRouteRegistry
 import me.matsumo.onenavi.core.navigation.newguidance.NewGuidanceManager
 import me.matsumo.onenavi.core.navigation.newguidance.NewRouteManager
+import me.matsumo.onenavi.core.navigation.routecache.FileRouteSearchJsonCacheWriter
+import me.matsumo.onenavi.core.navigation.routecache.RouteSearchJsonCacheWriter
 import me.matsumo.onenavi.core.navigation.server.GuidanceApiClient
 import me.matsumo.onenavi.core.navigation.server.GuidanceApiConfig
 import me.matsumo.onenavi.core.navigation.server.GuidanceMigrationStage
@@ -260,6 +263,13 @@ val navigationModule: Module = module {
             registry = get(),
         )
     }
+    single<RouteSearchJsonCacheWriter> {
+        FileRouteSearchJsonCacheWriter(
+            directory = androidContext().cacheDir.resolve(FileRouteSearchJsonCacheWriter.DIRECTORY_NAME),
+            formatter = get(),
+            ioDispatcher = get<CoroutineDispatcher>(),
+        )
+    }
     single<RouteDataSource> {
         val appSettingDataSource = get<AppSettingDataSource>()
         GuidanceRouteDataSourceSelector(
@@ -269,6 +279,10 @@ val navigationModule: Module = module {
             apiConfig = get(),
             serverRouteEnabledProvider = {
                 appSettingDataSource.setting.value.isDeveloperFeatureEnabled(DeveloperFeature.USE_SERVER_ROUTE_SOURCE)
+            },
+            routeSearchJsonCacheWriter = get(),
+            routeSearchJsonCacheEnabledProvider = {
+                appSettingDataSource.setting.value.isDeveloperFeatureEnabled(DeveloperFeature.ROUTE_SEARCH_JSON_CACHE)
             },
         )
     }
