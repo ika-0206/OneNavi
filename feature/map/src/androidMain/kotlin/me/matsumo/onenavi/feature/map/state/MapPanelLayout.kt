@@ -152,7 +152,7 @@ internal val MAP_PANEL_EXPANDED_MIN_WIDTH = 560.dp
 internal val MAP_PANEL_MAX_WIDTH = 400.dp
 
 /** 分割レイアウトで可視地図領域に最低限確保する画面幅比率。 */
-private const val MAP_VISIBLE_MIN_WIDTH_RATIO = 0.45f
+private const val MAP_VISIBLE_MIN_WIDTH_RATIO = 0.50f
 
 /**
  * 分割レイアウトで UI 帯側に確保する map controls カラムの占有幅。

@@ -19,11 +19,11 @@ class MapPanelLayoutTest {
     }
 
     @Test
-    fun `560dp 以上では Expanded になり地図が残り比率ぶん残る UI 帯を持つ`() {
+    fun `560dp 以上では Expanded になり地図を 5割残す UI 帯を持つ`() {
         val layout = resolveMapPanelLayout(maxWidth = 560.dp)
 
         assertEquals(MapWidthSizeClass.EXPANDED, layout.widthSizeClass)
-        assertEquals(244.dp, layout.panelWidth)
+        assertEquals(216.dp, layout.panelWidth)
         assertEquals(MapPanelSide.RIGHT, layout.panelSide)
         assertTrue(layout.isSplit)
     }
@@ -37,11 +37,11 @@ class MapPanelLayoutTest {
     }
 
     @Test
-    fun `可視地図幅は常に画面幅の規定比率以上を保つ`() {
+    fun `可視地図幅は常に画面幅の 5割以上を保つ`() {
         val narrowLayout = resolveMapPanelLayout(maxWidth = 560.dp)
         val wideLayout = resolveMapPanelLayout(maxWidth = 1328.dp)
 
-        assertEquals(252.dp, narrowLayout.visibleMapWidth(viewportWidth = 560.dp))
+        assertEquals(280.dp, narrowLayout.visibleMapWidth(viewportWidth = 560.dp))
         assertEquals(864.dp, wideLayout.visibleMapWidth(viewportWidth = 1328.dp))
     }
 
