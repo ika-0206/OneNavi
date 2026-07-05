@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
@@ -30,9 +32,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.resource.Res
 import me.matsumo.onenavi.core.resource.home_map_control_compass
-import me.matsumo.onenavi.core.resource.home_map_control_volume
+import me.matsumo.onenavi.core.resource.home_map_control_voice_chime_only
+import me.matsumo.onenavi.core.resource.home_map_control_voice_muted
+import me.matsumo.onenavi.core.resource.home_map_control_voice_normal
 import me.matsumo.onenavi.core.resource.home_map_control_zoom_in
 import me.matsumo.onenavi.core.resource.home_map_control_zoom_out
 import me.matsumo.onenavi.core.resource.ic_map_compass
@@ -50,11 +55,14 @@ internal fun MapControls(
     topPadding: Dp,
     bottomPadding: Dp,
     isNavigating: Boolean,
+    voiceOutputMode: VoiceAnnouncementOutputMode,
     onSettingClicked: () -> Unit,
+    onVoiceOutputModeClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val settingContentDescription = stringResource(Res.string.setting_title)
-    val volumeContentDescription = stringResource(Res.string.home_map_control_volume)
+    val volumeContentDescription = stringResource(voiceOutputMode.contentDescriptionResource)
+    val volumeIcon = voiceOutputMode.icon
     val compassContentDescription = stringResource(Res.string.home_map_control_compass)
     val zoomInContentDescription = stringResource(Res.string.home_map_control_zoom_in)
     val zoomOutContentDescription = stringResource(Res.string.home_map_control_zoom_out)
@@ -94,10 +102,9 @@ internal fun MapControls(
 
                     MapControlIconButton(
                         modifier = Modifier.size(MapControlButtonSize),
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                        imageVector = volumeIcon,
                         contentDescription = volumeContentDescription,
-                        // TODO: TTS ミュート配線は別 PR で対応する
-                        onClicked = {},
+                        onClicked = onVoiceOutputModeClicked,
                     )
                 }
             }
@@ -147,6 +154,14 @@ private fun MapControlIconButton(
         }
     }
 }
+
+/** 音声案内の出力モードに対応する地図コントロールのアイコン。 */
+private val VoiceAnnouncementOutputMode.icon: ImageVector
+    get() = when (this) {
+        VoiceAnnouncementOutputMode.NORMAL -> Icons.AutoMirrored.Filled.VolumeUp
+        VoiceAnnouncementOutputMode.CHIME_ONLY -> Icons.AutoMirrored.Filled.VolumeDown
+        VoiceAnnouncementOutputMode.MUTED -> Icons.AutoMirrored.Filled.VolumeOff
+    }
 
 @Composable
 private fun MapZoomButtons(
@@ -203,6 +218,14 @@ internal val MapControlButtonSize = 48.dp
 
 /** 地図コントロールの左右 padding。画面端からの inset と、分割時に隣接する UI 帯との隙間を兼ねる。 */
 internal val MapControlsHorizontalPadding = 8.dp
+
+/** 音声出力モードごとの content description resource。 */
+private val VoiceAnnouncementOutputMode.contentDescriptionResource
+    get() = when (this) {
+        VoiceAnnouncementOutputMode.NORMAL -> Res.string.home_map_control_voice_normal
+        VoiceAnnouncementOutputMode.CHIME_ONLY -> Res.string.home_map_control_voice_chime_only
+        VoiceAnnouncementOutputMode.MUTED -> Res.string.home_map_control_voice_muted
+    }
 
 @Composable
 private fun MapCompass(

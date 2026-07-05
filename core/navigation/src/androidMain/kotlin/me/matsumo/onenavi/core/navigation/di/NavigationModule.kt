@@ -44,6 +44,7 @@ import me.matsumo.onenavi.core.navigation.tts.SpeedAdaptiveGainProvider
 import me.matsumo.onenavi.core.navigation.tts.TtsAudioFileCache
 import me.matsumo.onenavi.core.navigation.tts.TtsAudioFocusManager
 import me.matsumo.onenavi.core.navigation.tts.TtsSigningCertificate
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputModeStore
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementCategoryGateResolver
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementConfig
 import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContentRenderer
@@ -67,6 +68,7 @@ val navigationModule: Module = module {
     single { ExtNavGuidanceTracker() }
     single { ExtNavRerouteDetector() }
     single { VoiceAnnouncementConfig() }
+    single { VoiceAnnouncementOutputModeStore() }
     single { VoiceAnnouncementPlanBuilder() }
     single { VoiceAnnouncementSelector(config = get()) }
     single { VoiceAnnouncementSelectionPolicy() }
@@ -110,8 +112,10 @@ val navigationModule: Module = module {
     single { VoiceAnnouncementCategoryGateResolver(appSettingRepository = get()) }
     single {
         val gateResolver = get<VoiceAnnouncementCategoryGateResolver>()
+        val outputModeStore = get<VoiceAnnouncementOutputModeStore>()
         VoiceAnnouncementContentRenderer(
             categoryGateProvider = gateResolver::resolve,
+            outputModeProvider = { outputModeStore.mode.value },
         )
     }
     single {
@@ -130,6 +134,7 @@ val navigationModule: Module = module {
     }
     single {
         val appSettingRepository = get<AppSettingRepository>()
+        val outputModeStore = get<VoiceAnnouncementOutputModeStore>()
         VoiceAnnouncementSpeechRunner(
             scheduler = get(),
             dispatcher = get(),
@@ -138,6 +143,7 @@ val navigationModule: Module = module {
             // 同期参照しかできない category gate / TTS 合成設定が未読込の DEFAULT を観測しないよう、
             // 発話処理を設定の初回読了後に開始する。
             awaitSettingsReady = { appSettingRepository.awaitInitialLoad() },
+            outputModeProvider = { outputModeStore.mode.value },
         )
     }
     single { VoiceTickFactory() }
@@ -149,6 +155,7 @@ val navigationModule: Module = module {
             speechRunner = get(),
             prefetcher = get(),
             config = get(),
+            outputModeStore = get(),
             isDebugSnapshotEnabled = {
                 appSettingRepository.setting.value.isDeveloperFeatureEnabled(
                     me.matsumo.onenavi.core.model.DeveloperFeature.TTS_SCHEDULE_DEBUG_CARD,

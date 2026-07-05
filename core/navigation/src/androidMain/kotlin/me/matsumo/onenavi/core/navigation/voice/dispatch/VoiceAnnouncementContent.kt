@@ -11,17 +11,15 @@ import androidx.compose.runtime.Immutable
  * @property ssml TTS に渡す SSML。効果音だけを鳴らす場合は null
  * @property cue TTS 前に鳴らす案内効果音。効果音が無い場合は null
  * @property displayText デバッグ表示で読むための plain text
+ * @property dedupeKey 同一内容の二重発話を防ぐための安定キー
  */
 @Immutable
 internal data class VoiceAnnouncementContent(
     val ssml: String?,
     val cue: VoiceAnnouncementCue?,
     val displayText: String = ssml.orEmpty(),
+    val dedupeKey: String = voiceAnnouncementDedupeKeyOf(cue, ssml),
 ) {
-
-    /** 同一内容の二重発話を防ぐための安定キー。 */
-    val dedupeKey: String
-        get() = "cue=${cue?.name.orEmpty()}|ssml=${ssml.orEmpty()}"
 
     /** 再生する効果音または発話があるか。 */
     val hasOutput: Boolean
@@ -36,3 +34,8 @@ internal enum class VoiceAnnouncementCue {
     /** 案内文の前に鳴らす短いチャイム。 */
     CHIME,
 }
+
+private fun voiceAnnouncementDedupeKeyOf(
+    cue: VoiceAnnouncementCue?,
+    ssml: String?,
+): String = "cue=${cue?.name.orEmpty()}|ssml=${ssml.orEmpty()}"

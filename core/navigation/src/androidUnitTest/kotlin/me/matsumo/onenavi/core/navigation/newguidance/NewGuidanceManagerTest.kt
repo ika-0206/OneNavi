@@ -2,6 +2,7 @@ package me.matsumo.onenavi.core.navigation.newguidance
 
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -21,6 +22,23 @@ import me.matsumo.onenavi.core.navigation.extnav.ExtNavRouteRegistry
 import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceEvent
 import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceState
 import me.matsumo.onenavi.core.navigation.newguidance.model.VehiclePositionSource
+import me.matsumo.onenavi.core.navigation.tts.MilestoneAnnouncementProvider
+import me.matsumo.onenavi.core.navigation.tts.OpeningAnnouncementProvider
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputModeStore
+import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementCategoryGate
+import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementConfig
+import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContent
+import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContentRenderer
+import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementDispatcher
+import me.matsumo.onenavi.core.navigation.voice.plan.VoiceAnnouncementPlanBuilder
+import me.matsumo.onenavi.core.navigation.voice.scheduler.VoiceAnnouncementController
+import me.matsumo.onenavi.core.navigation.voice.scheduler.VoiceAnnouncementPrefetcher
+import me.matsumo.onenavi.core.navigation.voice.scheduler.VoiceAnnouncementScheduler
+import me.matsumo.onenavi.core.navigation.voice.scheduler.VoiceAnnouncementSpeechRunner
+import me.matsumo.onenavi.core.navigation.voice.scheduler.VoiceTickFactory
+import me.matsumo.onenavi.core.navigation.voice.selector.VoiceAnnouncementSelector
+import me.matsumo.onenavi.core.navigation.voice.suppression.VoiceAnnouncementSelectionPolicy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -90,6 +108,72 @@ class NewGuidanceManagerTest {
         manager.release()
 
         assertEquals(GuidanceState.Idle, manager.state.value)
+    }
+
+    @Test
+    fun `voice output mode は通常 効果音のみ ミュートの順で循環する`() {
+        val manager = NewGuidanceManager()
+
+        manager.cycleVoiceOutputMode()
+        assertEquals(VoiceAnnouncementOutputMode.CHIME_ONLY, manager.voiceOutputMode.value)
+
+        manager.cycleVoiceOutputMode()
+        assertEquals(VoiceAnnouncementOutputMode.MUTED, manager.voiceOutputMode.value)
+
+        manager.cycleVoiceOutputMode()
+        assertEquals(VoiceAnnouncementOutputMode.NORMAL, manager.voiceOutputMode.value)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `voice controller がある場合も output mode を委譲し通常へ戻す`() = runTest {
+        val dispatcher = RecordingVoiceAnnouncementDispatcher()
+        val voiceController = voiceControllerOf(dispatcher, this)
+        val manager = NewGuidanceManager(
+            voiceController = voiceController,
+            scope = this,
+        )
+
+        manager.cycleVoiceOutputMode()
+
+        assertEquals(VoiceAnnouncementOutputMode.CHIME_ONLY, manager.voiceOutputMode.value)
+        assertEquals(1, dispatcher.clearPrefetchCount)
+
+        manager.cycleVoiceOutputMode()
+
+        assertEquals(VoiceAnnouncementOutputMode.MUTED, manager.voiceOutputMode.value)
+        assertEquals(2, dispatcher.clearPrefetchCount)
+
+        manager.startGuidance(route = buildRoute())
+        runCurrent()
+
+        assertEquals(VoiceAnnouncementOutputMode.NORMAL, manager.voiceOutputMode.value)
+        assertEquals(3, dispatcher.clearPrefetchCount)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `startGuidance は voice output mode を通常に戻す`() = runTest {
+        val manager = NewGuidanceManager(scope = this)
+        manager.cycleVoiceOutputMode()
+
+        manager.startGuidance(route = buildRoute())
+        runCurrent()
+
+        assertEquals(VoiceAnnouncementOutputMode.NORMAL, manager.voiceOutputMode.value)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `stopGuidance は voice output mode を通常に戻す`() = runTest {
+        val manager = NewGuidanceManager(scope = this)
+        manager.startGuidance(route = buildRoute())
+        runCurrent()
+        manager.cycleVoiceOutputMode()
+
+        manager.stopGuidance()
+
+        assertEquals(VoiceAnnouncementOutputMode.NORMAL, manager.voiceOutputMode.value)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -264,6 +348,67 @@ class NewGuidanceManagerTest {
         timestampMillis = 0L,
         elapsedRealtimeNanos = 0L,
     )
+
+    private fun voiceControllerOf(dispatcher: RecordingVoiceAnnouncementDispatcher, scope: CoroutineScope): VoiceAnnouncementController {
+        val outputModeStore = VoiceAnnouncementOutputModeStore()
+        val config = VoiceAnnouncementConfig()
+        val contentRenderer = VoiceAnnouncementContentRenderer(
+            categoryGateProvider = { VoiceAnnouncementCategoryGate.AllOn },
+            outputModeProvider = { outputModeStore.mode.value },
+        )
+        val scheduler = VoiceAnnouncementScheduler(
+            selector = VoiceAnnouncementSelector(config),
+            policy = VoiceAnnouncementSelectionPolicy(),
+            contentRenderer = contentRenderer,
+            config = config,
+        )
+        val speechRunner = VoiceAnnouncementSpeechRunner(
+            scheduler = scheduler,
+            dispatcher = dispatcher,
+            openingAnnouncementProvider = OpeningAnnouncementProvider {
+                VoiceAnnouncementContent(ssml = "<speak>start</speak>", cue = null)
+            },
+            milestoneAnnouncementProvider = TestMilestoneAnnouncementProvider,
+            outputModeProvider = { outputModeStore.mode.value },
+            scope = scope,
+        )
+        val prefetcher = VoiceAnnouncementPrefetcher(
+            contentRenderer = contentRenderer,
+            dispatcher = dispatcher,
+        )
+
+        return VoiceAnnouncementController(
+            planBuilder = VoiceAnnouncementPlanBuilder(),
+            tickFactory = VoiceTickFactory(),
+            speechRunner = speechRunner,
+            prefetcher = prefetcher,
+            config = config,
+            outputModeStore = outputModeStore,
+        )
+    }
+
+    /** テスト用の固定マイルストーン発話 provider。 */
+    private object TestMilestoneAnnouncementProvider : MilestoneAnnouncementProvider {
+
+        override suspend fun waypointApproach(): VoiceAnnouncementContent =
+            VoiceAnnouncementContent(ssml = "<speak>waypoint</speak>", cue = null)
+
+        override suspend fun destinationReached(): VoiceAnnouncementContent =
+            VoiceAnnouncementContent(ssml = "<speak>destination</speak>", cue = null)
+    }
+
+    /** 先読み clear 呼び出しだけを観測するテスト用 dispatcher。 */
+    private class RecordingVoiceAnnouncementDispatcher : VoiceAnnouncementDispatcher {
+
+        var clearPrefetchCount = 0
+            private set
+
+        override suspend fun speak(content: VoiceAnnouncementContent) = Unit
+
+        override fun clearPrefetch() {
+            clearPrefetchCount += 1
+        }
+    }
 
     private companion object {
 

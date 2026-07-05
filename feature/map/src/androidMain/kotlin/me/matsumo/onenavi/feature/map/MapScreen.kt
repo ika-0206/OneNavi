@@ -54,6 +54,7 @@ import me.matsumo.onenavi.core.model.SavedPlace
 import me.matsumo.onenavi.core.navigation.newguidance.model.GpsSignalState
 import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceState
 import me.matsumo.onenavi.core.navigation.newguidance.model.RoutePreviewState
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.navigation.voice.debug.VoiceAnnouncementDebugSnapshot
 import me.matsumo.onenavi.core.ui.screen.Destination
 import me.matsumo.onenavi.core.ui.theme.LocalAppSetting
@@ -105,6 +106,7 @@ fun MapScreen(
     val vehicleLocationState by viewModel.vehicleLocationState.collectAsStateWithLifecycle()
     val vehicleSpeedState by viewModel.vehicleSpeedState.collectAsStateWithLifecycle()
     val ttsScheduleDebugSnapshot by viewModel.ttsDebugSnapshot.collectAsStateWithLifecycle()
+    val voiceOutputMode by viewModel.voiceOutputMode.collectAsStateWithLifecycle()
     val phoneCommands by carPhoneSessionCoordinator.phoneCommands.collectAsStateWithLifecycle()
 
     val mapHostViewport = LocalMapHostViewport.current
@@ -306,6 +308,7 @@ fun MapScreen(
                 vehicleSpeedState = vehicleSpeedState,
                 googleMap = googleMap,
                 cameraState = cameraState,
+                voiceOutputMode = voiceOutputMode,
                 panelLayout = panelLayout,
                 mapCanvasLayout = mapCanvasLayout,
                 isMapDarkMode = isMapDarkMode,
@@ -351,6 +354,7 @@ fun MapScreen(
                 vehicleSpeedState = vehicleSpeedState,
                 googleMap = googleMap,
                 cameraState = cameraState,
+                voiceOutputMode = voiceOutputMode,
                 panelLayout = panelLayout,
                 mapCanvasLayout = mapCanvasLayout,
                 isMapDarkMode = isMapDarkMode,
@@ -449,6 +453,7 @@ private fun MapScreenCompactLayout(
     vehicleSpeedState: VehicleSpeedState,
     googleMap: GoogleMap?,
     cameraState: MapCameraState,
+    voiceOutputMode: VoiceAnnouncementOutputMode,
     panelLayout: MapPanelLayout,
     mapCanvasLayout: MapCanvasLayout,
     isMapDarkMode: Boolean,
@@ -535,7 +540,9 @@ private fun MapScreenCompactLayout(
                 topPadding = controlsTopPadding,
                 bottomPadding = controlsBottomPadding,
                 isNavigating = screenState is MapScreenState.Navigating,
+                voiceOutputMode = voiceOutputMode,
                 onSettingClicked = onSettingClicked,
+                onVoiceOutputModeClicked = { onUiEvent(MapUiEvent.OnVoiceOutputModeClicked) },
             )
         }
     }
@@ -554,6 +561,7 @@ private fun MapScreenSplitLayout(
     vehicleSpeedState: VehicleSpeedState,
     googleMap: GoogleMap?,
     cameraState: MapCameraState,
+    voiceOutputMode: VoiceAnnouncementOutputMode,
     panelLayout: MapPanelLayout,
     mapCanvasLayout: MapCanvasLayout,
     isMapDarkMode: Boolean,
@@ -605,7 +613,9 @@ private fun MapScreenSplitLayout(
             topPadding = controlsTopPadding,
             bottomPadding = controlsBottomPadding,
             isNavigating = screenState is MapScreenState.Navigating,
+            voiceOutputMode = voiceOutputMode,
             onSettingClicked = onSettingClicked,
+            onVoiceOutputModeClicked = { onUiEvent(MapUiEvent.OnVoiceOutputModeClicked) },
         )
 
         BottomSheetScaffold(

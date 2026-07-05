@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import me.matsumo.onenavi.core.navigation.extnav.ExtNavProgressSnapshot
 import me.matsumo.onenavi.core.navigation.extnav.ExtNavRouteDistanceContext
 import me.matsumo.onenavi.core.navigation.extnav.ExtNavRoutePayload
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputModeStore
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementConfig
 import me.matsumo.onenavi.core.navigation.voice.debug.VoiceAnnouncementDebugSnapshot
 import me.matsumo.onenavi.core.navigation.voice.plan.AnnouncementStage
@@ -27,6 +29,7 @@ import kotlin.math.roundToInt
  * @property speechRunner 発話プランと tick を受けて発話を再生する実行系
  * @property prefetcher 近傍発話の音声合成を事前に走らせる先読み部品
  * @property config category gate / リードタイム等の発話設定
+ * @property outputModeStore 案内セッション中の音声出力モード状態
  * @property isDebugSnapshotEnabled デバッグスナップショットを計算してよい場合に true を返す
  */
 internal class VoiceAnnouncementController(
@@ -35,6 +38,7 @@ internal class VoiceAnnouncementController(
     private val speechRunner: VoiceAnnouncementSpeechRunner,
     private val prefetcher: VoiceAnnouncementPrefetcher,
     private val config: VoiceAnnouncementConfig,
+    private val outputModeStore: VoiceAnnouncementOutputModeStore,
     private val isDebugSnapshotEnabled: () -> Boolean = { false },
 ) {
 
@@ -42,6 +46,9 @@ internal class VoiceAnnouncementController(
 
     /** UI が読む TTS 発話予定のデバッグスナップショット。 */
     val debugSnapshot: StateFlow<VoiceAnnouncementDebugSnapshot?> = _debugSnapshot.asStateFlow()
+
+    /** UI が読む音声案内の出力モード。 */
+    val outputMode: StateFlow<VoiceAnnouncementOutputMode> = outputModeStore.mode
 
     /**
      * 音声案内を開始する。発話プランを構築して実行系へ attach する。
@@ -98,6 +105,25 @@ internal class VoiceAnnouncementController(
     /** 目的地到達アナウンスを発話する。案内 session 終了と同時でも鳴り切る。 */
     fun announceDestinationReached() {
         speechRunner.announceDestinationReached()
+    }
+
+    /**
+     * 音声案内の出力モードを次の状態へ循環させる。
+     *
+     * @return 更新後の出力モード
+     */
+    fun cycleOutputMode(): VoiceAnnouncementOutputMode {
+        val nextMode = outputModeStore.cycle()
+        prefetcher.onOutputModeChanged()
+
+        return nextMode
+    }
+
+    /** 音声案内の出力モードを通常状態へ戻す。 */
+    fun resetOutputMode() {
+        if (outputModeStore.reset()) {
+            prefetcher.onOutputModeChanged()
+        }
     }
 
     /** 音声案内を停止し、発話プランと進行中の発話を破棄する。 */

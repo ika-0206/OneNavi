@@ -5,16 +5,19 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import me.matsumo.drive.supporter.api.guidance.domain.GuidanceCategory
 import me.matsumo.drive.supporter.api.guidance.domain.GuideAnnouncementPiece
 import me.matsumo.onenavi.core.navigation.tts.MilestoneAnnouncementProvider
 import me.matsumo.onenavi.core.navigation.tts.OpeningAnnouncementProvider
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementCategoryGate
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementConfig
 import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContent
 import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContentRenderer
+import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementCue
 import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementDispatcher
 import me.matsumo.onenavi.core.navigation.voice.plan.AnnouncementDistanceWindow
 import me.matsumo.onenavi.core.navigation.voice.plan.AnnouncementStage
@@ -27,10 +30,12 @@ import me.matsumo.onenavi.core.navigation.voice.selector.VoiceTick
 import me.matsumo.onenavi.core.navigation.voice.suppression.VoiceAnnouncementSelectionPolicy
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * [VoiceAnnouncementSpeechRunner] の coroutine 配線 (発話再生 / キュー消化 / barge-in 中断 / detach) のテスト。
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class VoiceAnnouncementSpeechRunnerTest {
 
     @Test
@@ -254,10 +259,62 @@ class VoiceAnnouncementSpeechRunnerTest {
         advanceUntilIdle()
     }
 
+    @Test
+    fun `効果音のみ mode は案内発話の SSML を消して cue だけ渡す`() = runTest {
+        val dispatcher = RecordingContentDispatcher()
+        val runner = runnerOf(
+            dispatcher = dispatcher,
+            scope = this,
+            outputModeProvider = { VoiceAnnouncementOutputMode.CHIME_ONLY },
+        )
+        runner.attach(
+            planOf(
+                targetOf(
+                    index = 0,
+                    geometryMeters = 1_000.0,
+                    middleStage(
+                        id = "m800",
+                        triggerGeometryMeters = 800.0,
+                        text = "ポーン右方向です",
+                    ),
+                ),
+            ),
+        )
+
+        runner.submit(tickOf(current = 850.0))
+        advanceUntilIdle()
+        runner.detach()
+
+        val content = dispatcher.spoken.single()
+        assertEquals(VoiceAnnouncementCue.CHIME, content.cue)
+        assertNull(content.ssml)
+        assertEquals("cue=CHIME|ssml=<speak>右方向です</speak>", content.dedupeKey)
+    }
+
+    @Test
+    fun `目的地到達アナウンスは要求時の mode を使う`() = runTest {
+        var outputMode = VoiceAnnouncementOutputMode.MUTED
+        val dispatcher = RecordingContentDispatcher()
+        val runner = runnerOf(
+            dispatcher = dispatcher,
+            scope = this,
+            outputModeProvider = { outputMode },
+        )
+        runner.attach(planOf(targetOf(index = 0, geometryMeters = 1_000.0, middleStage("m800", 800.0))))
+
+        runner.announceDestinationReached()
+        outputMode = VoiceAnnouncementOutputMode.NORMAL
+        runner.detach()
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), dispatcher.spoken)
+    }
+
     private fun runnerOf(
         dispatcher: VoiceAnnouncementDispatcher,
         scope: CoroutineScope,
         awaitSettingsReady: suspend () -> Unit = {},
+        outputModeProvider: () -> VoiceAnnouncementOutputMode = { VoiceAnnouncementOutputMode.NORMAL },
     ): VoiceAnnouncementSpeechRunner = VoiceAnnouncementSpeechRunner(
         scheduler = VoiceAnnouncementScheduler(
             selector = VoiceAnnouncementSelector(VoiceAnnouncementConfig()),
@@ -271,6 +328,7 @@ class VoiceAnnouncementSpeechRunnerTest {
         },
         milestoneAnnouncementProvider = FakeMilestoneAnnouncementProvider,
         awaitSettingsReady = awaitSettingsReady,
+        outputModeProvider = outputModeProvider,
         scope = scope,
     )
 
@@ -325,6 +383,18 @@ class VoiceAnnouncementSpeechRunnerTest {
         }
     }
 
+    /**
+     * dispatcher に渡された発話内容をそのまま記録する。
+     */
+    private class RecordingContentDispatcher : VoiceAnnouncementDispatcher {
+
+        val spoken = mutableListOf<VoiceAnnouncementContent>()
+
+        override suspend fun speak(content: VoiceAnnouncementContent) {
+            spoken += content
+        }
+    }
+
     // 各 stage は単一 piece (text=id, ssml なし) なので、render 後は <speak> で囲んだ SSML になる。
     private fun spokenSsml(id: String): String = "<speak>$id</speak>"
 
@@ -343,16 +413,29 @@ class VoiceAnnouncementSpeechRunnerTest {
         stages = stages.toList().toImmutableList(),
     )
 
-    private fun middleStage(id: String, triggerGeometryMeters: Double): AnnouncementStage =
-        stageOf(id, AnnouncementStageKind.MIDDLE, triggerGeometryMeters)
+    private fun middleStage(
+        id: String,
+        triggerGeometryMeters: Double,
+        text: String = id,
+    ): AnnouncementStage = stageOf(
+        id = id,
+        kind = AnnouncementStageKind.MIDDLE,
+        triggerGeometryMeters = triggerGeometryMeters,
+        text = text,
+    )
 
     private fun finalStage(id: String, triggerGeometryMeters: Double = 0.0): AnnouncementStage =
-        stageOf(id, AnnouncementStageKind.FINAL, triggerGeometryMeters)
+        stageOf(
+            id = id,
+            kind = AnnouncementStageKind.FINAL,
+            triggerGeometryMeters = triggerGeometryMeters,
+        )
 
     private fun stageOf(
         id: String,
         kind: AnnouncementStageKind,
         triggerGeometryMeters: Double,
+        text: String = id,
     ): AnnouncementStage = AnnouncementStage(
         id = VoiceAnnouncementId(id),
         groupKey = VoiceAnnouncementId("$id-grp"),
@@ -362,7 +445,12 @@ class VoiceAnnouncementSpeechRunnerTest {
         middleWindow = middleWindowFor(kind, triggerGeometryMeters),
         isGeneric = false,
         pieces = persistentListOf(
-            GuideAnnouncementPiece(text = id, ssml = null, templateRef = null, category = GuidanceCategory.IntersectionGuide),
+            GuideAnnouncementPiece(
+                text = text,
+                ssml = null,
+                templateRef = null,
+                category = GuidanceCategory.IntersectionGuide,
+            ),
         ),
         categories = persistentSetOf(),
     )

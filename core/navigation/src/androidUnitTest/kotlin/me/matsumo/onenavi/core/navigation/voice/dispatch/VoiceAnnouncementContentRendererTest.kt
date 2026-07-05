@@ -4,6 +4,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import me.matsumo.drive.supporter.api.guidance.domain.GuidanceCategory
 import me.matsumo.drive.supporter.api.guidance.domain.GuideAnnouncementPiece
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementCategoryGate
 import me.matsumo.onenavi.core.navigation.voice.plan.AnnouncementStage
 import me.matsumo.onenavi.core.navigation.voice.plan.AnnouncementStageKind
@@ -170,6 +171,38 @@ class VoiceAnnouncementContentRendererTest {
         val renderer = VoiceAnnouncementContentRenderer(gate)
         val stage = stageOf(
             pieceOf(text = "ポーン", category = GuidanceCategory.Curve),
+        )
+
+        val content = renderer.render(stage)
+
+        assertNull(content)
+    }
+
+    @Test
+    fun `効果音のみ mode は SSML を消して元の dedupe key を維持する`() {
+        val renderer = VoiceAnnouncementContentRenderer(
+            categoryGateProvider = { VoiceAnnouncementCategoryGate.AllOn },
+            outputModeProvider = { VoiceAnnouncementOutputMode.CHIME_ONLY },
+        )
+        val stage = stageOf(
+            pieceOf(text = "ポーン右方向です", category = GuidanceCategory.IntersectionGuide),
+        )
+
+        val content = renderer.render(stage)
+
+        assertEquals(VoiceAnnouncementCue.CHIME, content?.cue)
+        assertNull(content?.ssml)
+        assertEquals("cue=CHIME|ssml=<speak>右方向です</speak>", content?.dedupeKey)
+    }
+
+    @Test
+    fun `ミュート mode は発話内容を null にする`() {
+        val renderer = VoiceAnnouncementContentRenderer(
+            categoryGateProvider = { VoiceAnnouncementCategoryGate.AllOn },
+            outputModeProvider = { VoiceAnnouncementOutputMode.MUTED },
+        )
+        val stage = stageOf(
+            pieceOf(text = "右方向です", category = GuidanceCategory.IntersectionGuide),
         )
 
         val content = renderer.render(stage)

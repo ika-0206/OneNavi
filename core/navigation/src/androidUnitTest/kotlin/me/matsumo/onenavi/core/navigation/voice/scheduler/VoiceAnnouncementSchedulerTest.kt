@@ -5,6 +5,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import me.matsumo.drive.supporter.api.guidance.domain.GuidanceCategory
 import me.matsumo.drive.supporter.api.guidance.domain.GuideAnnouncementPiece
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementCategoryGate
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementConfig
 import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContentRenderer
@@ -661,14 +662,37 @@ class VoiceAnnouncementSchedulerTest {
         )
     }
 
+    @Test
+    fun `ミュート中の候補は処理済みにして繰り返し選ばない`() {
+        val scheduler = schedulerOf(outputModeProvider = { VoiceAnnouncementOutputMode.MUTED })
+        scheduler.attach(planOf(targetOf(index = 0, geometryMeters = 1_000.0, middleStage("m800", 800.0))))
+
+        val first = scheduler.onTick(tickOf(current = 850.0))
+        val second = scheduler.onTick(tickOf(current = 860.0))
+        val snapshot = scheduler.debugSnapshot {
+            me.matsumo.onenavi.core.navigation.voice.debug.VoiceAnnouncementDebugFetchState.NOT_REQUESTED
+        }
+
+        assertNull(first)
+        assertNull(second)
+        assertEquals(
+            listOf("m800"),
+            requireNotNull(snapshot).recentAnnouncements.map { recentItem -> recentItem.stageId },
+        )
+    }
+
     private fun schedulerOf(
         gate: VoiceAnnouncementCategoryGate = VoiceAnnouncementCategoryGate.AllOn,
         config: VoiceAnnouncementConfig = VoiceAnnouncementConfig(),
+        outputModeProvider: () -> VoiceAnnouncementOutputMode = { VoiceAnnouncementOutputMode.NORMAL },
         currentTimeMillis: () -> Long = System::currentTimeMillis,
     ): VoiceAnnouncementScheduler = VoiceAnnouncementScheduler(
         selector = VoiceAnnouncementSelector(config),
         policy = VoiceAnnouncementSelectionPolicy(),
-        contentRenderer = VoiceAnnouncementContentRenderer(gate),
+        contentRenderer = VoiceAnnouncementContentRenderer(
+            categoryGateProvider = { gate },
+            outputModeProvider = outputModeProvider,
+        ),
         config = config,
         currentTimeMillis = currentTimeMillis,
     )

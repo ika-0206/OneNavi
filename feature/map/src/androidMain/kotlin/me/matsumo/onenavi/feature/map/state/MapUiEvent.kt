@@ -162,6 +162,9 @@ sealed interface MapUiEvent {
     /** 共有案内状態が開始済みになったため、現在の表示面も案内画面へ同期する。 */
     data object OnSharedGuidanceStarted : MapUiEvent
 
+    /** 音声案内の出力モード切り替えを要求する。 */
+    data object OnVoiceOutputModeClicked : MapUiEvent
+
     /** waypoint 差し替え用の地点検索オーバーレイを閉じる。 */
     data object OnWaypointSearchDismissed : MapUiEvent
 

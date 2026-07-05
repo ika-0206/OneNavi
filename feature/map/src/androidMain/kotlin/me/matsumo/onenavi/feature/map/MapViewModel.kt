@@ -50,6 +50,7 @@ import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceEvent
 import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceState
 import me.matsumo.onenavi.core.navigation.newguidance.model.RoutePreviewState
 import me.matsumo.onenavi.core.navigation.newguidance.semantic.GuideImageKey
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.navigation.voice.debug.VoiceAnnouncementDebugSnapshot
 import me.matsumo.onenavi.core.repository.SavedPlaceRepository
 import me.matsumo.onenavi.core.repository.SearchRepository
@@ -115,6 +116,9 @@ class MapViewModel(
 
     /** TTS 発話予定のデバッグスナップショット。 */
     val ttsDebugSnapshot: StateFlow<VoiceAnnouncementDebugSnapshot?> = newGuidanceManager.voiceDebugSnapshot
+
+    /** MapControls が読む音声案内の出力モード。 */
+    val voiceOutputMode: StateFlow<VoiceAnnouncementOutputMode> = newGuidanceManager.voiceOutputMode
 
     /**
      * 地図 UI が読む自車位置。
@@ -346,6 +350,7 @@ private class UiEventDelegate(
             MapUiEvent.OnPhoneAddWaypointSearchClicked -> handlePhoneAddWaypointSearchClicked()
             MapUiEvent.OnPhoneAddWaypointSearchRequested -> handlePhoneAddWaypointSearchRequested()
             MapUiEvent.OnSharedGuidanceStarted -> handleSharedGuidanceStarted()
+            MapUiEvent.OnVoiceOutputModeClicked -> handleVoiceOutputModeClicked()
             is MapUiEvent.OnWaypointSearchDismissed -> handleWaypointSearchDismissed()
             is MapUiEvent.OnWaypointEditResultConsumed -> handleWaypointEditResultConsumed()
             is MapUiEvent.OnTopAppBarHeightChanged -> handleTopAppBarHeightChanged(event.height)
@@ -688,6 +693,10 @@ private class UiEventDelegate(
 
     private fun handleNavigationStop() {
         newGuidanceManager.stopGuidance()
+    }
+
+    private fun handleVoiceOutputModeClicked() {
+        newGuidanceManager.cycleVoiceOutputMode()
     }
 
     private fun handleGuidanceEvent(event: GuidanceEvent) {

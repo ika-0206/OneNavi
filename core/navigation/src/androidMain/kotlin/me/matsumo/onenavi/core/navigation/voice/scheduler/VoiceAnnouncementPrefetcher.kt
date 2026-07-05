@@ -25,6 +25,7 @@ internal class VoiceAnnouncementPrefetcher(
 ) {
 
     private var plan: VoiceAnnouncementPlan? = null
+    private var latestCumulativeMeters: Double? = null
     private val prefetchedStageIds = mutableSetOf<VoiceAnnouncementId>()
     private val prefetchedSsmlKeys = mutableSetOf<String>()
 
@@ -41,6 +42,7 @@ internal class VoiceAnnouncementPrefetcher(
         dispatcher.clearPrefetch()
         prefetchedStageIds.clear()
         prefetchedSsmlKeys.clear()
+        latestCumulativeMeters = currentCumulativeMeters
         this.plan = plan
         currentCumulativeMeters?.let { meters -> prefetchFrom(meters) }
     }
@@ -53,7 +55,18 @@ internal class VoiceAnnouncementPrefetcher(
     fun onTick(tick: VoiceTick) {
         if (!tick.canAnnounce) return
 
+        latestCumulativeMeters = tick.currentCumulativeMeters
         prefetchFrom(currentCumulativeMeters = tick.currentCumulativeMeters)
+    }
+
+    /**
+     * 出力モード変更に合わせて既存の先読みを破棄し、現在位置から再評価する。
+     */
+    fun onOutputModeChanged() {
+        dispatcher.clearPrefetch()
+        prefetchedStageIds.clear()
+        prefetchedSsmlKeys.clear()
+        latestCumulativeMeters?.let { meters -> prefetchFrom(meters) }
     }
 
     /**
@@ -68,6 +81,7 @@ internal class VoiceAnnouncementPrefetcher(
     /** 発話プランと先読み済み状態を破棄する。 */
     fun detach() {
         plan = null
+        latestCumulativeMeters = null
         prefetchedStageIds.clear()
         prefetchedSsmlKeys.clear()
         dispatcher.clearPrefetch()

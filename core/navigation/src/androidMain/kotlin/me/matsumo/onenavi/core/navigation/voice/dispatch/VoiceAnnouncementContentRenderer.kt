@@ -2,6 +2,7 @@ package me.matsumo.onenavi.core.navigation.voice.dispatch
 
 import me.matsumo.drive.supporter.api.guidance.domain.GuideAnnouncementPiece
 import me.matsumo.onenavi.core.navigation.tts.PhonemeConverter
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementCategoryGate
 import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContentRenderer.Companion.PAUSE
 import me.matsumo.onenavi.core.navigation.voice.plan.AnnouncementStage
@@ -20,6 +21,7 @@ import me.matsumo.onenavi.core.navigation.voice.plan.AnnouncementStage
  */
 internal class VoiceAnnouncementContentRenderer(
     private val categoryGateProvider: () -> VoiceAnnouncementCategoryGate,
+    private val outputModeProvider: () -> VoiceAnnouncementOutputMode = { VoiceAnnouncementOutputMode.NORMAL },
 ) {
 
     /** 固定 gate で生成する。テスト・静的構成用。 */
@@ -54,7 +56,9 @@ internal class VoiceAnnouncementContentRenderer(
             displayText = displayText,
         )
 
-        return content.takeIf { it.hasOutput }
+        return outputModeProvider()
+            .applyTo(content)
+            ?.takeIf { filteredContent -> filteredContent.hasOutput }
     }
 
     /** 直前の素片が句読点で終わっていれば追加のポーズは挟まず、そうでなければ読点を挟む。 */

@@ -10,6 +10,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import me.matsumo.onenavi.core.navigation.tts.MilestoneAnnouncementProvider
 import me.matsumo.onenavi.core.navigation.tts.OpeningAnnouncementProvider
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.navigation.voice.debug.VoiceAnnouncementDebugFetchState
 import me.matsumo.onenavi.core.navigation.voice.debug.VoiceAnnouncementDebugSnapshot
 import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContent
@@ -39,6 +40,7 @@ import me.matsumo.onenavi.core.navigation.voice.selector.VoiceTick
  * @property milestoneAnnouncementProvider 経由地通過 / 目的地到達のマイルストーン発話の供給元
  * @property awaitSettingsReady 発話処理の前に設定の初回読了を待つ gate。category gate / 合成設定の同期参照が
  *   未読込の既定値を観測しないよう、event ループと固定アナウンスの再生開始をこの gate の通過後にする
+ * @property outputModeProvider 現在の音声出力モードを返す provider
  * @property scope ループと発話 coroutine を動かす scope
  */
 internal class VoiceAnnouncementSpeechRunner(
@@ -47,6 +49,7 @@ internal class VoiceAnnouncementSpeechRunner(
     private val openingAnnouncementProvider: OpeningAnnouncementProvider,
     private val milestoneAnnouncementProvider: MilestoneAnnouncementProvider,
     private val awaitSettingsReady: suspend () -> Unit = {},
+    private val outputModeProvider: () -> VoiceAnnouncementOutputMode = { VoiceAnnouncementOutputMode.NORMAL },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
 
@@ -123,10 +126,12 @@ internal class VoiceAnnouncementSpeechRunner(
      * session に紐づかない [finalAnnouncementJob] で再生する。進行中の案内発話へは割り込む。
      */
     fun announceDestinationReached() {
+        val outputMode = outputModeProvider()
+
         speechJob?.cancel()
         finalAnnouncementJob?.cancel()
         finalAnnouncementJob = scope.launch {
-            playAnnouncement { milestoneAnnouncementProvider.destinationReached() }
+            playAnnouncement(outputMode) { milestoneAnnouncementProvider.destinationReached() }
         }
     }
 
@@ -212,19 +217,27 @@ internal class VoiceAnnouncementSpeechRunner(
         channel: Channel<SpeechEvent>,
         contentProvider: suspend () -> VoiceAnnouncementContent,
     ) {
+        val outputMode = outputModeProvider()
+
         awaitingExclusive = true
         speechJob?.cancel()
         speechJob = scope.launch {
-            playAnnouncement(contentProvider)
+            playAnnouncement(outputMode, contentProvider)
             channel.trySend(SpeechEvent.ExclusiveFinished)
         }
     }
 
     /** 固定アナウンスを 1 件再生する。barge-in の cancel は再 throw し、それ以外の失敗はログして無音扱いにする。 */
-    private suspend fun playAnnouncement(contentProvider: suspend () -> VoiceAnnouncementContent) {
+    private suspend fun playAnnouncement(
+        outputMode: VoiceAnnouncementOutputMode,
+        contentProvider: suspend () -> VoiceAnnouncementContent,
+    ) {
         try {
             awaitSettingsReady()
-            dispatcher.speak(contentProvider())
+            val content = outputMode.applyTo(contentProvider()) ?: return
+            if (!content.hasOutput) return
+
+            dispatcher.speak(content)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Throwable) {
@@ -255,7 +268,7 @@ internal class VoiceAnnouncementSpeechRunner(
             var wasSpoken = true
 
             try {
-                dispatcher.speak(request.content)
+                wasSpoken = speakRequestContent(request.content)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Throwable) {
@@ -269,6 +282,16 @@ internal class VoiceAnnouncementSpeechRunner(
                 ),
             )
         }
+    }
+
+    /** 現在の出力モードを反映して、発話リクエストの内容を再生する。 */
+    private suspend fun speakRequestContent(content: VoiceAnnouncementContent): Boolean {
+        val outputContent = outputModeProvider().applyTo(content) ?: return false
+        if (!outputContent.hasOutput) return false
+
+        dispatcher.speak(outputContent)
+
+        return true
     }
 
     /**

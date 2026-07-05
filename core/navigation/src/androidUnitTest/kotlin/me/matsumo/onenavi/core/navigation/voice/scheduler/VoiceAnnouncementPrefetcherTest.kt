@@ -5,6 +5,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import me.matsumo.drive.supporter.api.guidance.domain.GuidanceCategory
 import me.matsumo.drive.supporter.api.guidance.domain.GuideAnnouncementPiece
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.navigation.voice.config.VoiceAnnouncementCategoryGate
 import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContent
 import me.matsumo.onenavi.core.navigation.voice.dispatch.VoiceAnnouncementContentRenderer
@@ -129,6 +130,46 @@ class VoiceAnnouncementPrefetcherTest {
     }
 
     @Test
+    fun `効果音のみ mode では TTS を先読みしない`() {
+        val dispatcher = RecordingDispatcher()
+        val prefetcher = prefetcherOf(
+            dispatcher = dispatcher,
+            outputModeProvider = { VoiceAnnouncementOutputMode.CHIME_ONLY },
+        )
+
+        prefetcher.attach(
+            plan = planOf(
+                targetOf(index = 0, geometryMeters = 500.0, stage("ポーン右方向です")),
+            ),
+            currentCumulativeMeters = 0.0,
+        )
+
+        assertEquals(emptyList(), dispatcher.prefetchedSsml)
+    }
+
+    @Test
+    fun `出力モード変更では既存 prefetch を clear して現在位置から再評価する`() {
+        var outputMode = VoiceAnnouncementOutputMode.NORMAL
+        val dispatcher = RecordingDispatcher()
+        val prefetcher = prefetcherOf(
+            dispatcher = dispatcher,
+            outputModeProvider = { outputMode },
+        )
+        prefetcher.attach(
+            plan = planOf(
+                targetOf(index = 0, geometryMeters = 500.0, stage("a")),
+            ),
+            currentCumulativeMeters = 0.0,
+        )
+
+        outputMode = VoiceAnnouncementOutputMode.MUTED
+        prefetcher.onOutputModeChanged()
+
+        assertEquals(listOf("<speak>a</speak>"), dispatcher.prefetchedSsml)
+        assertEquals(2, dispatcher.clearCount)
+    }
+
+    @Test
     fun `detach で pending prefetch を clear し 以後の tick では prefetch しない`() {
         val dispatcher = RecordingDispatcher()
         val prefetcher = prefetcherOf(dispatcher)
@@ -149,8 +190,12 @@ class VoiceAnnouncementPrefetcherTest {
     private fun prefetcherOf(
         dispatcher: RecordingDispatcher,
         gate: VoiceAnnouncementCategoryGate = VoiceAnnouncementCategoryGate.AllOn,
+        outputModeProvider: () -> VoiceAnnouncementOutputMode = { VoiceAnnouncementOutputMode.NORMAL },
     ): VoiceAnnouncementPrefetcher = VoiceAnnouncementPrefetcher(
-        contentRenderer = VoiceAnnouncementContentRenderer(gate),
+        contentRenderer = VoiceAnnouncementContentRenderer(
+            categoryGateProvider = { gate },
+            outputModeProvider = outputModeProvider,
+        ),
         dispatcher = dispatcher,
     )
 

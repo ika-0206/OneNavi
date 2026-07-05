@@ -39,6 +39,7 @@ import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceState
 import me.matsumo.onenavi.core.navigation.newguidance.model.RouteMatchState
 import me.matsumo.onenavi.core.navigation.newguidance.model.VehiclePositionSource
 import me.matsumo.onenavi.core.navigation.newguidance.presentation.GuidancePresentation
+import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
 import me.matsumo.onenavi.core.navigation.voice.debug.VoiceAnnouncementDebugSnapshot
 import me.matsumo.onenavi.core.navigation.voice.scheduler.VoiceAnnouncementController
 import me.matsumo.onenavi.core.repository.RouteRepository
@@ -66,6 +67,7 @@ class NewGuidanceManager internal constructor(
     private val _gpsSignalState = MutableStateFlow<GpsSignalState>(GpsSignalState.Available)
     private val _events = MutableSharedFlow<GuidanceEvent>(extraBufferCapacity = EVENT_BUFFER_CAPACITY)
     private val fallbackVoiceDebugSnapshot = MutableStateFlow<VoiceAnnouncementDebugSnapshot?>(null)
+    private val fallbackVoiceOutputMode = MutableStateFlow(VoiceAnnouncementOutputMode.NORMAL)
 
     private var sessionJobs: List<Job> = emptyList()
     private var nextSessionId: Long = FIRST_SESSION_ID
@@ -98,6 +100,10 @@ class NewGuidanceManager internal constructor(
     /** TTS 発話予定のデバッグスナップショット。 */
     val voiceDebugSnapshot: StateFlow<VoiceAnnouncementDebugSnapshot?> =
         voiceController?.debugSnapshot ?: fallbackVoiceDebugSnapshot.asStateFlow()
+
+    /** 案内中だけ有効な音声案内の出力モード。 */
+    val voiceOutputMode: StateFlow<VoiceAnnouncementOutputMode> =
+        voiceController?.outputMode ?: fallbackVoiceOutputMode.asStateFlow()
 
     /**
      * 指定ルートで案内を開始する。
@@ -132,7 +138,10 @@ class NewGuidanceManager internal constructor(
         prepareJob?.cancel()
         stopGuidanceSession(detachTracker = isSessionActive)
         resetSignalState()
-        if (resetReroute) rerouteDetector?.detach()
+        if (resetReroute) {
+            rerouteDetector?.detach()
+            resetVoiceOutputMode()
+        }
         Napier.i(tag = TAG) { "Guidance started: routeId=${route.id}" }
         currentRoute = route
         val sessionId = consumeNextSessionId()
@@ -206,6 +215,7 @@ class NewGuidanceManager internal constructor(
         rerouteJob = null
         stopGuidanceSession(detachTracker = isSessionActive)
         resetSignalState()
+        resetVoiceOutputMode()
         rerouteDetector?.detach()
         currentRoute = null
         _state.value = GuidanceState.Idle
@@ -222,6 +232,16 @@ class NewGuidanceManager internal constructor(
      */
     fun release() {
         stopGuidance()
+    }
+
+    /** 音声案内の出力モードを次の状態へ循環させる。 */
+    fun cycleVoiceOutputMode() {
+        val controller = voiceController
+        if (controller != null) {
+            controller.cycleOutputMode()
+        } else {
+            fallbackVoiceOutputMode.value = fallbackVoiceOutputMode.value.next()
+        }
     }
 
     /**
@@ -417,6 +437,7 @@ class NewGuidanceManager internal constructor(
         rerouteJob = null
         stopGuidanceSession(detachTracker = isSessionActive)
         resetSignalState()
+        resetVoiceOutputMode()
         rerouteDetector?.detach()
         currentRoute = null
         _state.value = GuidanceState.Idle
@@ -913,6 +934,16 @@ class NewGuidanceManager internal constructor(
         lastObservedReceivedAtElapsedNanos = null
         lastUsableObservedAtElapsedNanos = null
         _gpsSignalState.value = GpsSignalState.Available
+    }
+
+    /** 音声案内の出力モードを通常状態へ戻す。 */
+    private fun resetVoiceOutputMode() {
+        val controller = voiceController
+        if (controller != null) {
+            controller.resetOutputMode()
+        } else {
+            fallbackVoiceOutputMode.value = VoiceAnnouncementOutputMode.NORMAL
+        }
     }
 
     /**
