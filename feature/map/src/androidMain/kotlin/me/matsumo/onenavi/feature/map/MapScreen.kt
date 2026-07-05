@@ -51,7 +51,7 @@ import me.matsumo.onenavi.core.common.car.OneNaviDisplaySurface
 import me.matsumo.onenavi.core.datasource.location.VehicleSpeedState
 import me.matsumo.onenavi.core.model.DeveloperFeature
 import me.matsumo.onenavi.core.model.SavedPlace
-import me.matsumo.onenavi.core.navigation.newguidance.model.GpsSignalState
+import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceProgress
 import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceState
 import me.matsumo.onenavi.core.navigation.newguidance.model.RoutePreviewState
 import me.matsumo.onenavi.core.navigation.voice.VoiceAnnouncementOutputMode
@@ -302,7 +302,6 @@ fun MapScreen(
                 screenState = screenState,
                 routePreviewState = routePreviewState,
                 guidanceState = guidanceState,
-                gpsSignalState = gpsSignalState,
                 ttsDebugSnapshot = visibleTtsDebugSnapshot,
                 vehicleLocationState = vehicleLocationState,
                 vehicleSpeedState = vehicleSpeedState,
@@ -348,7 +347,6 @@ fun MapScreen(
                 screenState = screenState,
                 routePreviewState = routePreviewState,
                 guidanceState = guidanceState,
-                gpsSignalState = gpsSignalState,
                 ttsDebugSnapshot = visibleTtsDebugSnapshot,
                 vehicleLocationState = vehicleLocationState,
                 vehicleSpeedState = vehicleSpeedState,
@@ -396,6 +394,8 @@ fun MapScreen(
                 .align(panelLayout.toMapColumnAlignment()),
             isVisible = screenState.allowsRecenterButton() && !cameraState.cameraState.isFollowingMyLocation,
             bottomPadding = controlsBottomPadding,
+            gpsSignalState = gpsSignalState,
+            positionSource = guidanceState.currentNavigationProgress()?.positionSource,
             onClicked = {
                 if (isNavigating) {
                     viewModel.onUiEvent(MapUiEvent.OnNavigationRoutePreviewDismissed)
@@ -447,7 +447,6 @@ private fun MapScreenCompactLayout(
     screenState: MapScreenState,
     routePreviewState: RoutePreviewState,
     guidanceState: GuidanceState,
-    gpsSignalState: GpsSignalState,
     ttsDebugSnapshot: VoiceAnnouncementDebugSnapshot?,
     vehicleLocationState: VehicleLocationState?,
     vehicleSpeedState: VehicleSpeedState,
@@ -520,7 +519,6 @@ private fun MapScreenCompactLayout(
                 uiState = uiState,
                 screenState = screenState,
                 guidanceState = guidanceState,
-                gpsSignalState = gpsSignalState,
                 vehicleSpeedState = vehicleSpeedState,
                 ttsDebugSnapshot = ttsDebugSnapshot,
                 cameraState = cameraState,
@@ -555,7 +553,6 @@ private fun MapScreenSplitLayout(
     screenState: MapScreenState,
     routePreviewState: RoutePreviewState,
     guidanceState: GuidanceState,
-    gpsSignalState: GpsSignalState,
     ttsDebugSnapshot: VoiceAnnouncementDebugSnapshot?,
     vehicleLocationState: VehicleLocationState?,
     vehicleSpeedState: VehicleSpeedState,
@@ -650,7 +647,6 @@ private fun MapScreenSplitLayout(
                     uiState = uiState,
                     screenState = screenState,
                     guidanceState = guidanceState,
-                    gpsSignalState = gpsSignalState,
                     vehicleSpeedState = vehicleSpeedState,
                     ttsDebugSnapshot = ttsDebugSnapshot,
                     cameraState = cameraState,
@@ -785,7 +781,6 @@ private fun MapScreenContent(
     uiState: MapUiState,
     screenState: MapScreenState,
     guidanceState: GuidanceState,
-    gpsSignalState: GpsSignalState,
     vehicleSpeedState: VehicleSpeedState,
     ttsDebugSnapshot: VoiceAnnouncementDebugSnapshot?,
     cameraState: MapCameraState,
@@ -838,7 +833,6 @@ private fun MapScreenContent(
             MapNavigationContent(
                 modifier = modifier,
                 guidanceState = guidanceState,
-                gpsSignalState = gpsSignalState,
                 vehicleSpeedState = vehicleSpeedState,
                 navigationGuideImage = uiState.navigationGuideImage,
                 overlayState = uiState.overlayState,
@@ -1140,6 +1134,19 @@ private fun GuidanceState.supportsPhoneAddWaypointSearch(): Boolean {
         is GuidanceState.Failed,
         GuidanceState.Idle,
         -> false
+    }
+}
+
+private fun GuidanceState.currentNavigationProgress(): GuidanceProgress? {
+    return when (this) {
+        is GuidanceState.Guiding -> progress
+        is GuidanceState.Preparing -> initialProgress
+        is GuidanceState.Rerouting -> previousProgress
+
+        GuidanceState.Arrived,
+        is GuidanceState.Failed,
+        GuidanceState.Idle,
+        -> null
     }
 }
 

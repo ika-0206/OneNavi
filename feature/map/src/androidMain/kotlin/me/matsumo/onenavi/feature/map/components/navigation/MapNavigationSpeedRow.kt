@@ -3,7 +3,6 @@ package me.matsumo.onenavi.feature.map.components.navigation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import me.matsumo.onenavi.core.resource.Res
 import me.matsumo.onenavi.core.resource.home_map_navigation_current_speed_content_description
+import me.matsumo.onenavi.core.resource.home_map_navigation_current_speed_estimated_content_description
 import me.matsumo.onenavi.core.resource.home_map_navigation_current_speed_unknown_content_description
 import me.matsumo.onenavi.core.resource.home_map_navigation_speed_limit_content_description
 import org.jetbrains.compose.resources.stringResource
@@ -47,7 +47,7 @@ internal fun MapNavigationSpeedRow(
             )
         }
 
-        MapNavigationCurrentSpeedColumn(
+        MapNavigationCurrentSpeedText(
             displaySpeedKmh = displaySpeedKmh,
             isEstimated = isEstimated,
         )
@@ -55,37 +55,43 @@ internal fun MapNavigationSpeedRow(
 }
 
 @Composable
-private fun MapNavigationCurrentSpeedColumn(
+private fun MapNavigationCurrentSpeedText(
     displaySpeedKmh: Int?,
     modifier: Modifier = Modifier,
     isEstimated: Boolean = false,
 ) {
-    val contentDescription = if (displaySpeedKmh != null) {
-        stringResource(Res.string.home_map_navigation_current_speed_content_description, displaySpeedKmh)
-    } else {
-        stringResource(Res.string.home_map_navigation_current_speed_unknown_content_description)
+    val contentDescription = when {
+        displaySpeedKmh == null -> {
+            stringResource(Res.string.home_map_navigation_current_speed_unknown_content_description)
+        }
+
+        isEstimated -> {
+            stringResource(Res.string.home_map_navigation_current_speed_estimated_content_description, displaySpeedKmh)
+        }
+
+        else -> {
+            stringResource(Res.string.home_map_navigation_current_speed_content_description, displaySpeedKmh)
+        }
     }
     val speedText = displaySpeedKmh?.toString() ?: SPEED_UNKNOWN_PLACEHOLDER
+    val speedColor = if (isEstimated) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
 
-    Column(
+    Box(
         modifier = modifier
             .semantics {
                 this.contentDescription = contentDescription
             },
-        horizontalAlignment = Alignment.End,
+        contentAlignment = Alignment.CenterEnd,
     ) {
         Text(
             text = "$speedText $SPEED_UNIT_KM",
-            color = MaterialTheme.colorScheme.onSurface,
+            color = speedColor,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.End,
-        )
-
-        Text(
-            text = if (isEstimated) ESTIMATED_SPEED_LABEL else SPEED_LABEL,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.End,
         )
     }
@@ -130,12 +136,6 @@ private const val SPEED_UNKNOWN_PLACEHOLDER = "--"
 
 /** 速度表示で使う単位。 */
 private const val SPEED_UNIT_KM = "km/h"
-
-/** 速度表示の補助ラベル。 */
-private const val SPEED_LABEL = "speed"
-
-/** 推定速度表示の補助ラベル。 */
-private const val ESTIMATED_SPEED_LABEL = "推定"
 
 /** 制限速度標識のサイズ。 */
 private val SpeedLimitSignSize = 48.dp

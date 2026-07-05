@@ -26,7 +26,6 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationEventHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import me.matsumo.onenavi.core.datasource.location.VehicleSpeedState
-import me.matsumo.onenavi.core.navigation.newguidance.model.GpsSignalState
 import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceProgress
 import me.matsumo.onenavi.core.navigation.newguidance.model.GuidanceState
 import me.matsumo.onenavi.core.navigation.newguidance.model.VehiclePositionSource
@@ -60,7 +59,6 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun MapNavigationContent(
     guidanceState: GuidanceState,
-    gpsSignalState: GpsSignalState,
     vehicleSpeedState: VehicleSpeedState,
     navigationGuideImage: NavigationGuideImage?,
     overlayState: MapOverlayState,
@@ -287,7 +285,6 @@ internal fun MapNavigationContent(
                         modifier = Modifier.fillMaxWidth(),
                         progress = etaProgress,
                         congestionSegments = etaRoute.congestionSegments,
-                        gpsSignalState = gpsSignalState,
                         displaySpeedKmh = etaProgress.displaySpeedKmh(vehicleSpeedState),
                         speedLimitKmh = etaProgress.currentSpeedLimitKmh,
                         onCloseClicked = ::cancelNavigation,
